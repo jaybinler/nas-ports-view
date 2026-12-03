@@ -12,8 +12,12 @@ services:
       - DAC_READ_SEARCH
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - nas-ports-data:/app/data
     environment:
       - PORT=${PORT:-8088}          # Web 监听端口，可用 .env 或环境变量覆盖
       - HOST_IP=${HOST_IP:-}        # 可选，手动覆盖宿主机 LAN IP
-      - BASIC_AUTH=${BASIC_AUTH:-}  # 可选，user:pass 开启 Basic 认证
+      - BASIC_AUTH=${BASIC_AUTH:-}  # 管理员认证，格式 user:pass
     restart: unless-stopped
+
+volumes:
+  nas-ports-data:

@@ -1,4 +1,5 @@
 import { PREVIEW, rowHTML } from './view.js';
+import { createManagement } from './management.js';
 
 const tbody = document.getElementById('tbody');
 const refreshBtn = document.getElementById('refresh');
@@ -9,6 +10,19 @@ let firstRender = true;
 let hasData = false;
 let loading = false;
 let timer = null;
+let snapshot = null;
+let rows = new Map();
+
+function rowAction(id, action) {
+  const row = Array.from(tbody.rows).find(element => element.dataset.id === id);
+  return Array.from(row?.querySelectorAll('[data-focus]') ?? []).find(element => element.dataset.focus === action);
+}
+
+const management = createManagement({
+  rerender: () => { if (snapshot) render(snapshot); },
+  currentRow: id => ({ container: rows.get(id), hostIp: snapshot?.hostIp }),
+  rowAction,
+});
 
 // 只允许一个请求在途；失败保留上次成功数据，超时后可重试。
 async function load() {
@@ -18,6 +32,7 @@ async function load() {
   refreshBtn.setAttribute('aria-busy', 'true');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
+  const adminUpdate = management.refresh(controller.signal);
   try {
     const response = await fetch('/api/containers', { signal: controller.signal, cache: 'no-store' });
     if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -27,6 +42,8 @@ async function load() {
       (c.ports != null && (!Array.isArray(c.ports) || c.ports.some(p => !p || typeof p !== 'object'))))) {
       throw new Error('接口数据格式异常');
     }
+    snapshot = data;
+    rows = new Map(data.containers.map(container => [container.id, container]));
     render(data);
     hasData = true;
     notice.hidden = true;
@@ -36,6 +53,7 @@ async function load() {
     notice.hidden = false;
     notice.textContent = `${hasData ? '更新失败，保留上次成功数据。' : '读取失败。'}${error.name === 'AbortError' ? '请求超时' : error.message}；请点击重新扫描重试。`;
   } finally {
+    await adminUpdate;
     clearTimeout(timeout);
     loading = false;
     refreshBtn.disabled = false;
@@ -53,21 +71,18 @@ function render(data) {
   const active = document.activeElement;
   const focusedId = tbody.contains(active) ? active.closest('.row')?.dataset.id : null;
   const focusedAction = active?.dataset.focus;
-  const liveIds = new Set(data.containers.map(c => c.id));
   const html = data.containers.map((c, i) => rowHTML(c, i, {
     firstRender, expanded: expanded.has(c.id), detailsOpen: openDetails.has(c.id),
+    ...management.view(c, data.hostIp),
   })).join('');
-  for (const id of expanded) if (!liveIds.has(id)) expanded.delete(id);
+  for (const id of expanded) if (!rows.has(id)) expanded.delete(id);
   document.getElementById('hostIp').textContent = data.hostIp || '—';
   document.getElementById('countReadout').textContent = '应用: ' + data.containers.length;
   tbody.innerHTML = html;
   document.getElementById('empty').hidden = data.containers.length !== 0;
   document.getElementById('updatedReadout').textContent = '上次更新: ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
   firstRender = false;
-  if (focusedId && focusedAction) {
-    const row = Array.from(tbody.querySelectorAll('.row')).find(el => el.dataset.id === focusedId);
-    row?.querySelector(`[data-focus="${focusedAction === 'ports' ? 'ports' : 'details'}"]`)?.focus({ preventScroll: true });
-  }
+  if (focusedId && focusedAction) rowAction(focusedId, focusedAction)?.focus({ preventScroll: true });
 }
 
 refreshBtn.addEventListener('click', load);
@@ -91,6 +106,12 @@ themeToggle.addEventListener('click', () => {
 syncThemeGlyph();
 
 tbody.addEventListener('click', event => {
+  const action = event.target.closest('[data-action]');
+  if (action) {
+    const container = rows.get(action.closest('.row').dataset.id);
+    if (container) management.handle(action.dataset.action, container, snapshot?.hostIp, action.dataset.focus);
+    return;
+  }
   const button = event.target.closest('.port-more');
   if (!button) return;
   const id = button.dataset.id;

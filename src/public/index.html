@@ -42,6 +42,8 @@
         <button id="refresh" class="btn-refresh" type="button" title="重新扫描">
           <span class="btn-glyph" aria-hidden="true">↻</span> 重新扫描
         </button>
+        <a id="adminLogin" class="btn-refresh" href="/api/admin/login" hidden>管理员登录</a>
+        <span id="adminActive" hidden>管理员已认证</span>
         <label class="toggle" title="自动刷新 (5s)">
           <input type="checkbox" id="auto">
           <span class="toggle-track"><span class="toggle-led"></span></span>
@@ -58,6 +60,7 @@
       <span class="strip-item dim">docker · procfs · lan</span>
     </div>
     <p id="notice" class="notice" role="status">正在读取容器与端口…</p>
+    <p id="actionNotice" class="action-notice" role="status"></p>
 
     <main class="grid-wrap">
       <div class="grid-bg" aria-hidden="true"></div>
@@ -65,7 +68,7 @@
       <div class="table-scroll">
         <table class="ports-table" role="table" aria-label="NAS 应用与端口">
           <colgroup>
-            <col class="width-svc"><col class="width-ip"><col class="width-st"><col class="width-net"><col class="width-ports">
+            <col class="width-svc"><col class="width-ip"><col class="width-st"><col class="width-net"><col class="width-ports"><col class="width-note"><col class="width-credentials">
           </colgroup>
           <thead>
             <tr>
@@ -74,6 +77,8 @@
               <th scope="col" id="heading-st" class="col-st">运行状态</th>
               <th scope="col" id="heading-net" class="col-net">网络模式</th>
               <th scope="col" id="heading-ports" class="col-ports">端口</th>
+              <th scope="col" id="heading-note" class="col-note">备注</th>
+              <th scope="col" id="heading-credentials" class="col-credentials">凭据</th>
             </tr>
           </thead>
           <tbody id="tbody" role="rowgroup"></tbody>
@@ -84,13 +89,44 @@
         </div>
       </div>
     </main>
-    <p class="port-legend">端口说明：宿主监听 · 宿主端口 → 容器端口 · 内部端口不占用 NAS 端口。点击应用名称查看完整信息。</p>
+    <p class="port-legend">点击 IP 地址在新标签页打开服务。点击应用名称查看完整端口信息。</p>
 
     <footer class="footbar">
       <span>nas-ports-view</span>
-      <span class="foot-dim">read-only monitor · v1</span>
+      <span class="foot-dim">docker · procfs</span>
     </footer>
   </div>
+
+  <dialog id="containerDialog" class="container-dialog" aria-labelledby="dialogTitle">
+    <form id="containerForm">
+      <h2 id="dialogTitle"></h2>
+      <p id="dialogContainer" class="dim"></p>
+      <div id="accessFields" class="dialog-fields" hidden>
+        <label>端口 <select id="accessPort"></select></label>
+        <label>协议 <select id="accessProtocol"><option value="http">HTTP</option><option value="https">HTTPS</option></select></label>
+      </div>
+      <div id="noteFields" class="dialog-fields" hidden>
+        <label>备注 <input id="noteInput" type="text" aria-describedby="noteCount" autocomplete="off"></label>
+        <small id="noteCount"></small>
+      </div>
+      <div id="credentialsFields" class="dialog-fields" hidden>
+        <p class="dim">填写需要更新的字段。清空凭据会删除已保存的用户名和密码。</p>
+        <label>用户名 <input id="usernameInput" type="text" maxlength="2048" autocomplete="off" spellcheck="false"></label>
+        <label>密码 <input id="passwordInput" type="password" maxlength="2048" autocomplete="new-password"></label>
+        <button id="clearCredentials" class="row-action" type="button">清空凭据</button>
+      </div>
+      <div id="copyFields" class="dialog-fields" hidden>
+        <p>浏览器未能自动复制。可以重试复制，或显示内容后手动复制。</p>
+        <button id="revealCopy" class="row-action" type="button">显示并选择内容</button>
+        <label id="manualCopyLabel" hidden>复制内容 <input id="manualCopy" type="text" readonly autocomplete="off" spellcheck="false"></label>
+      </div>
+      <p id="dialogMessage" class="dialog-message" role="status"></p>
+      <div class="dialog-actions">
+        <button id="dialogCancel" class="btn-refresh" type="button">关闭</button>
+        <button id="dialogSubmit" class="btn-refresh" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
 
   <script type="module" src="app.js"></script>
 </body>

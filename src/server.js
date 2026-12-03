@@ -2,7 +2,9 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listContainers, parseContainer, STATUS_TEXT } from './docker.js';
+import { containerExists, listContainers, parseContainer, STATUS_TEXT } from './docker.js';
+import { createAdminRouter } from './admin.js';
+import { createSettingsStore } from './settings.js';
 import { getHostIp } from './hostInfo.js';
 import { buildHostContext, resolveHostPorts, mappedPorts } from './ports.js';
 
@@ -13,25 +15,11 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.static(path.join(__dirname, 'public')));
 
-// 可选 Basic 认证（BASIC_AUTH=user:pass）
-if (process.env.BASIC_AUTH) {
-  const idx = process.env.BASIC_AUTH.indexOf(':');
-  const user = idx >= 0 ? process.env.BASIC_AUTH.slice(0, idx) : '';
-  const pass = idx >= 0 ? process.env.BASIC_AUTH.slice(idx + 1) : '';
-  app.use((req, res, next) => {
-    const auth = req.headers.authorization || '';
-    const m = /^Basic\s+(.+)$/i.exec(auth);
-    if (m) {
-      const decoded = Buffer.from(m[1], 'base64').toString();
-      const sep = decoded.indexOf(':');
-      const u = sep >= 0 ? decoded.slice(0, sep) : decoded;
-      const p = sep >= 0 ? decoded.slice(sep + 1) : '';
-      if (u === user && p === pass) return next();
-    }
-    res.setHeader('WWW-Authenticate', 'Basic realm="nas-ports-view"');
-    res.status(401).send('Unauthorized');
-  });
-}
+app.use('/api/admin', createAdminRouter({
+  basicAuth: process.env.BASIC_AUTH,
+  store: createSettingsStore(process.env.DATA_DIR || path.resolve('data')),
+  containerExists,
+}));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 

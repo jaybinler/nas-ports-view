@@ -21,6 +21,17 @@ export async function listContainers() {
   return inspected;
 }
 
+/** Checks an exact container ID without changing Docker state. */
+export async function containerExists(id) {
+  try {
+    const info = await getDocker().getContainer(id).inspect();
+    return info.Id === id;
+  } catch (error) {
+    if (error.statusCode === 404) return false;
+    throw error;
+  }
+}
+
 export function parseContainer(info) {
   const labels = info.Config?.Labels || {};
   const name = (info.Name || '').replace(/^\//, '');

@@ -5,6 +5,8 @@ NAS 上的 Docker 容器端口查看器。以容器方式运行，通过 Web 界
 - **host 网络模式**容器：显示该容器**当前实际监听（占用）的端口**（通过 procfs 归属）。
 - 其他模式（bridge / 自定义网络等）：显示**映射到宿主机的端口**（如 `0.0.0.0:8080->80/tcp`）。
 - IP 地址：host 模式显示**宿主机 LAN IP**，其他模式显示**容器内部 IP**。
+- 点击 IP 地址用新标签页打开服务。host 模式使用 NAS IP 和监听端口，bridge 或自定义网络使用 NAS IP 和对外映射端口。单个 TCP 端口默认以 HTTP 打开，多个端口先选择。可用「访问设置」更改端口或切换 HTTPS，选择保存在当前浏览器。
+- 配置管理员认证后，可编辑每个容器的备注（最多 20 个字符），并在 NAS 上保存、更新和分别复制容器的用户名与密码。
 
 ## 快速开始
 
@@ -20,6 +22,7 @@ docker run -d --name nas-ports-view \
   --network host --pid host \
   --cap-add SYS_PTRACE --cap-add DAC_READ_SEARCH \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v nas-ports-data:/app/data \
   -e PORT=8088 \
   jaybinler/nas-ports-view:latest
 ```
@@ -39,6 +42,7 @@ docker run -d --name nas-ports-view \
   --network host --pid host \
   --cap-add SYS_PTRACE --cap-add DAC_READ_SEARCH \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v nas-ports-data:/app/data \
   -e PORT=9000 \
   jaybinler/nas-ports-view:latest
 # 访问 http://<NAS_IP>:9000
@@ -67,10 +71,13 @@ services:
     privileged: true
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - nas-ports-data:/app/data
     restart: unless-stopped
+volumes:
+  nas-ports-data:
 ```
 
-> 应用为**只读查看器**，不对 Docker 做任何写操作。默认仅限局域网访问；如需暴露公网，请配置 `BASIC_AUTH` 并置于反代之后。
+> 应用只读取 Docker 状态。能访问管理页的访客可以查看容器列表、端口并跳转。若要限制整个页面的访问范围，请在 HTTPS 反向代理或网络层设置访问控制。
 
 ## 环境变量
 
@@ -78,8 +85,17 @@ services:
 |------|------|------|
 | `PORT` | `8088` | Web 监听端口默认可修改 |
 | `HOST_IP` | 自动探测 | 手动覆盖宿主机 LAN IP（多网卡/探测不准时使用） |
-| `BASIC_AUTH` | 无 | `user:pass` 开启 Basic 认证 |
+| `BASIC_AUTH` | 无 | `user:pass` 启用管理员备注与凭据管理 |
+| `DATA_DIR` | 容器内 `/app/data` | 容器备注、加密后的凭据和密钥所在目录 |
 | `DOCKER_SOCKET` | `/var/run/docker.sock` | Docker socket 路径 |
+
+## 管理员备注和凭据
+
+1. Compose 部署在 `.env` 中设置 `BASIC_AUTH` 后重新创建服务。使用 `docker run` 时向容器传入同名环境变量，并挂载数据卷。
+2. 打开页面右上方的「管理员登录」。通过认证后，可以编辑备注，或点击凭据列的「设置」填写需要更新的用户名和密码。「清空凭据」删除该容器的两项凭据。
+3. 使用「复制用户名」或「复制密码」后，在容器页面粘贴。建议通过 HTTPS 访问管理页。通过 NAS 的 HTTP 地址访问时，若浏览器拒绝自动复制，页面会提供重试和手动复制。
+
+Compose 使用名为 `nas-ports-data` 的持久化卷。已有部署升级时请保留数据卷，或使用 NAS 上已有的持久目录挂载至 `/app/data`。备份时一起保留 `containers.json` 和 `credentials.key`，将备份作为敏感数据保管。重启同一个容器会保留记录，删除后重建的容器使用新 ID，需要重新填写。每个数据目录由一个查看器实例写入。
 
 ## 多架构构建
 
@@ -147,7 +163,7 @@ node scripts/preview.mjs
 - 默认页面使用 NAS 实际数据；`?fixture=edge` 验证长名称、IPv6、20 个端口及已停止应用。
 - `?fixture=empty` 验证空列表；`?fixture=error` 验证首次读取失败。
 - `?fixture=flaky` 首次成功、第二次扫描失败、第三次恢复，用于检查旧数据保留。
-- 电脑端显示五列表格；窄屏显示应用卡片。点击应用名称查看容器名、完整网络及端口地址。
+- 电脑端显示七列表格；窄屏显示应用卡片。点击应用名称查看容器名、完整网络及端口地址。
 - `npm test` 包含首次渲染行结构、外部数据转义和端口显示规则回归检查。
 
 本次浏览器验证记录见 [docs/ui-verification.md](docs/ui-verification.md)。

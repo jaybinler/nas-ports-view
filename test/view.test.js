@@ -4,15 +4,28 @@ import { rowHTML, portInfo } from '../src/public/view.js';
 
 const container = { id: 'test-id', service: 'pansou', containerName: 'pansou-backend', status: 'running', statusText: '运行中', health: 'healthy', networkMode: 'pansou_default', ip: '172.19.0.2', ports: [] };
 
-test('首次加载和刷新均生成完整行标签及五个对应单元格', () => {
+test('首次加载和刷新均生成完整行标签及七个对应单元格', () => {
   for (const firstRender of [true, false]) {
     const html = rowHTML(container, 0, { firstRender });
     assert.match(html, /^<tr class="[^"]*" data-id="test-id" role="row"(?: style="animation-delay:0ms")?>\s*<td class="col-svc"/);
-    assert.equal((html.match(/<td\b/g) || []).length, 5);
-    for (const heading of ['svc', 'ip', 'st', 'net', 'ports']) assert.ok(html.includes(`headers="heading-${heading}"`));
+    assert.equal((html.match(/<td\b/g) || []).length, 7);
+    for (const heading of ['svc', 'ip', 'st', 'net', 'ports', 'note', 'credentials']) assert.ok(html.includes(`headers="heading-${heading}"`));
     assert.match(html, /<summary[^>]*><span class="svc-title">pansou<\/span><\/summary>/);
     assert.ok(html.indexOf('pansou-backend') > html.indexOf('<div class="service-info">'));
   }
+});
+
+test('IP 链接打开新标签页，访客没有备注与凭据操作', () => {
+  const options = { access: { url: 'https://192.168.1.6:8443/' } };
+  const guest = rowHTML(container, 0, options);
+  assert.match(guest, /href="https:\/\/192\.168\.1\.6:8443\/" target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(guest, /data-action="(?:note|credentials|username|password)"/);
+  const admin = rowHTML(container, 0, {
+    ...options, admin: true, settings: { note: '<备忘>', hasUsername: true, hasPassword: true },
+  });
+  assert.match(admin, /&lt;备忘&gt;/);
+  assert.match(admin, /data-action="username"/);
+  assert.match(admin, /data-action="password"/);
 });
 
 test('外部名称、网络、地址、协议和端口值不能注入标签或属性', () => {

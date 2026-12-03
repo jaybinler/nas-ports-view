@@ -6,6 +6,7 @@ const app = express();
 const attempts = new Map();
 const source = process.env.NAS_URL || 'http://192.168.31.6:9088';
 const sample = { id: 'edge', service: '这是用于验证换行的超长应用名称_without_spaces_abcdefghijklmnopqrstuvwxyz', containerName: 'fixture-container', status: 'running', statusText: '运行中', health: 'unhealthy', networkMode: 'very_long_custom_network_name_abcdefghijklmnopqrstuvwxyz', ip: '2001:db8:1234:5678:abcd:ef01:2345:6789', ports: Array.from({ length: 20 }, (_, i) => ({ kind: i === 0 ? 'internal' : 'mapped', proto: i % 2 ? 'udp' : 'tcp', hostPort: 50000 + i, containerPort: 60000 + i, hostIp: '0.0.0.0' })) };
+app.get('/api/admin/settings', (_req, res) => res.json({ enabled: false, authenticated: false }));
 app.get('/api/containers', async (req, res) => {
   try {
     const fixture = new URL(req.headers.referer || 'http://localhost').searchParams.get('fixture');
