@@ -42,8 +42,8 @@
         <button id="refresh" class="btn-refresh" type="button" title="重新扫描">
           <span class="btn-glyph" aria-hidden="true">↻</span> 重新扫描
         </button>
-        <a id="adminLogin" class="btn-refresh" href="/api/admin/login" hidden>管理员登录</a>
-        <span id="adminActive" hidden>管理员已认证</span>
+        <button id="adminLogin" class="btn-refresh" type="button" aria-haspopup="dialog">认证</button>
+        <button id="adminLogout" class="btn-refresh" type="button" hidden>退出编辑</button>
         <label class="toggle" title="自动刷新 (5s)">
           <input type="checkbox" id="auto">
           <span class="toggle-track"><span class="toggle-led"></span></span>
@@ -56,6 +56,7 @@
       <span class="strip-item"><span class="led" id="signalLed"></span><span id="signalText" role="status">正在连接</span></span>
       <span class="strip-item" id="countReadout">应用: —</span>
       <span class="strip-item" id="updatedReadout">上次更新: —</span>
+      <span class="strip-item" id="adminMode" role="status">查看模式</span>
       <span class="strip-spacer"></span>
       <span class="strip-item dim">docker · procfs · lan</span>
     </div>
@@ -96,6 +97,21 @@
       <span class="foot-dim">docker · procfs</span>
     </footer>
   </div>
+
+  <dialog id="authDialog" class="container-dialog" aria-labelledby="authTitle">
+    <form id="authForm">
+      <h2 id="authTitle">进入编辑模式</h2>
+      <div class="dialog-fields auth-fields">
+        <label for="authKey">认证密钥</label>
+        <input id="authKey" type="password" maxlength="1024" required autocomplete="current-password" spellcheck="false" aria-describedby="authMessage">
+      </div>
+      <p id="authMessage" class="dialog-message" role="status"></p>
+      <div class="dialog-actions">
+        <button id="authCancel" class="btn-refresh" type="button">取消</button>
+        <button id="authSubmit" class="btn-refresh" type="submit">认证</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="containerDialog" class="container-dialog" aria-labelledby="dialogTitle">
     <form id="containerForm">

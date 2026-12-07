@@ -607,7 +607,7 @@ tr.error-row td {
 .action-notice { margin: 12px 0 0; color: var(--phosphor-bright); overflow-wrap: anywhere; }
 .action-notice:empty, .dialog-message:empty { margin: 0; }
 .action-error, .dialog-message { color: var(--red); }
-#adminLogin { align-items: center; text-decoration: none; }
+#adminMode { color: var(--phosphor-bright); }
 .port-legend { color: var(--phosphor-dim); margin: 12px 0 0; font-size: 12px; line-height: 1.8; }
 .btn-refresh { min-height: 44px; }
 .btn-refresh:disabled { opacity: 0.6; cursor: wait; }
@@ -629,6 +629,7 @@ tr.error-row td {
 .container-dialog p { overflow-wrap: anywhere; }
 .dialog-fields { display: grid; gap: 12px; }
 .dialog-fields label { display: grid; gap: 6px; }
+.auth-fields { margin-top: 16px; gap: 6px; }
 .dialog-fields input, .dialog-fields select {
   min-width: 0;
   min-height: 44px;

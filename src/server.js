@@ -16,7 +16,7 @@ app.disable('x-powered-by');
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use('/api/admin', createAdminRouter({
-  basicAuth: process.env.BASIC_AUTH,
+  authKey: process.env.AUTH_KEY,
   store: createSettingsStore(process.env.DATA_DIR || path.resolve('data')),
   containerExists,
 }));

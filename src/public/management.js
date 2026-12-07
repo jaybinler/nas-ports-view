@@ -10,6 +10,14 @@ export function createManagement({ rerender, currentRow, rowAction }) {
   const sections = { access: 'accessFields', note: 'noteFields', credentials: 'credentialsFields', copy: 'copyFields' };
   const notice = byId('actionNotice');
   const dialogMessage = byId('dialogMessage');
+  const login = byId('adminLogin');
+  const logout = byId('adminLogout');
+  const authDialog = byId('authDialog');
+  const authInput = byId('authKey');
+  const authMessage = byId('authMessage');
+  const authSubmit = byId('authSubmit');
+  const authCancel = byId('authCancel');
+  const mode = byId('adminMode');
   const submit = byId('dialogSubmit');
   const note = byId('noteInput');
   const username = byId('usernameInput');
@@ -19,9 +27,11 @@ export function createManagement({ rerender, currentRow, rowAction }) {
   const manual = byId('manualCopy');
   const preferences = new Map();
   let admin = false;
-  let enabled = false;
+  let enabled = null;
   let settings = {};
   let settingsVersion = 0;
+  let sessionVersion = 0;
+  let expiryTimer;
   let editor = null;
   let copying = false;
 
@@ -48,29 +58,43 @@ export function createManagement({ rerender, currentRow, rowAction }) {
     }
   }
 
-  function setAdmin(authenticated, available = enabled) {
+  function setAdmin(authenticated, available = enabled, expiresInMs = 0) {
+    if (admin !== authenticated) sessionVersion += 1;
     admin = authenticated;
     enabled = available;
+    clearTimeout(expiryTimer);
     if (!admin) {
       settings = {};
       if (dialog.open && editor?.type !== 'access') dialog.close();
+    } else {
+      expiryTimer = setTimeout(() => {
+        settingsVersion += 1;
+        setAdmin(false);
+        rerender();
+        show('编辑会话已过期，请重新认证。');
+      }, expiresInMs);
     }
-    byId('adminActive').hidden = !admin;
-    byId('adminLogin').hidden = admin || !enabled;
+    const nextMode = admin ? '编辑模式' : '查看模式';
+    if (mode.textContent !== nextMode) mode.textContent = nextMode;
+    login.hidden = admin;
+    logout.hidden = !admin;
   }
 
   async function request(endpoint, { method = 'GET', data, signal } = {}) {
+    const sessionAtRequest = sessionVersion;
     const response = await fetch(`/api/admin/${endpoint}`, {
       method, cache: 'no-store', signal: signal ?? AbortSignal.timeout(15000),
       headers: { 'X-NPV-Request': '1', ...(data && { 'Content-Type': 'application/json' }) },
       ...(data && { body: JSON.stringify(data) }),
     });
     if (!response.ok) {
-      if (response.status === 401) {
-        settingsVersion += 1;
-        setAdmin(false);
-        rerender();
-        throw new Error('请先进行管理员认证。');
+      if (response.status === 401 && endpoint !== 'login') {
+        if (sessionAtRequest === sessionVersion) {
+          settingsVersion += 1;
+          setAdmin(false);
+          rerender();
+        }
+        throw new Error('请先进行认证。');
       }
       const result = await response.json().catch(() => null);
       throw new Error(result?.error || `操作失败（HTTP ${response.status}）。`);
@@ -85,14 +109,82 @@ export function createManagement({ rerender, currentRow, rowAction }) {
       if (version !== settingsVersion) return;
       const updated = result.settings || {};
       const changed = admin !== result.authenticated || JSON.stringify(settings) !== JSON.stringify(updated);
+      const ended = admin && !result.authenticated;
       settings = updated;
-      setAdmin(result.authenticated === true, result.enabled === true);
+      setAdmin(result.authenticated === true, result.enabled === true, result.expiresInMs);
       if (changed) rerender();
+      if (ended) show('编辑会话已结束，请重新认证。');
     } catch (error) {
       if (version !== settingsVersion || !admin) return;
       show(`无法更新管理员设置。${error.message}`, true);
     }
   }
+
+  login.addEventListener('click', () => {
+    if (enabled !== true) {
+      show(enabled === false ? 'NAS 尚未配置 AUTH_KEY，当前为查看模式。' : '暂时无法确认认证配置，请重新扫描后重试。', true);
+      return;
+    }
+    authInput.value = '';
+    authMessage.textContent = '';
+    authDialog.showModal();
+    authInput.focus();
+  });
+
+  byId('authForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (authSubmit.disabled) return;
+    const key = authInput.value;
+    authInput.value = '';
+    authInput.readOnly = authSubmit.disabled = authCancel.disabled = true;
+    authMessage.textContent = '正在认证…';
+    try {
+      const result = await request('login', { method: 'POST', data: { key } });
+      settingsVersion += 1;
+      setAdmin(true, true, result.expiresInMs);
+      rerender();
+      authDialog.close();
+      show('已进入编辑模式。');
+      void refresh();
+    } catch (error) {
+      authMessage.textContent = error.message;
+    } finally {
+      authInput.readOnly = authSubmit.disabled = authCancel.disabled = false;
+      if (authDialog.open) authInput.focus();
+    }
+  });
+
+  authCancel.addEventListener('click', () => {
+    authInput.value = '';
+    authDialog.close();
+  });
+  authDialog.addEventListener('cancel', event => {
+    if (authSubmit.disabled) event.preventDefault();
+    else authInput.value = '';
+  });
+  authDialog.addEventListener('close', () => {
+    if (authDialog.open) return;
+    authInput.value = '';
+    authMessage.textContent = '';
+    (admin ? logout : login).focus();
+  });
+
+  logout.addEventListener('click', async () => {
+    if (logout.disabled) return;
+    logout.disabled = true;
+    try {
+      await request('logout', { method: 'POST' });
+      settingsVersion += 1;
+      setAdmin(false);
+      rerender();
+      login.focus();
+      show('已退出编辑模式。');
+    } catch (error) {
+      show(error.message, true);
+    } finally {
+      logout.disabled = false;
+    }
+  });
 
   function view(container, hostIp) {
     const ports = accessPorts(container, hostIp);
@@ -198,7 +290,11 @@ export function createManagement({ rerender, currentRow, rowAction }) {
     if (copying || !admin) return;
     copying = true;
     show(`正在复制${labels[field]}…`);
-    const value = request(`containers/${encodeURIComponent(container.id)}/credential/${field}`).then(result => result.value);
+    const sessionAtRequest = sessionVersion;
+    const value = request(`containers/${encodeURIComponent(container.id)}/credential/${field}`).then(result => {
+      if (sessionAtRequest !== sessionVersion) throw new Error('编辑会话已结束。');
+      return result.value;
+    });
     try {
       let write;
       // Start the clipboard request during the click so waiting for the NAS does not consume browser activation.
